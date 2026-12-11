@@ -146,8 +146,10 @@ async function search() {
     // Mark "You" on the map
     const [x, y] = projection([lon, lat]);
     gYou.selectAll("*").remove();
-    gYou.append("circle").attr("cx", x).attr("cy", y).attr("r", 9)
-      .attr("fill", "#005eb8").attr("stroke", "white").attr("stroke-width", 3);
+    // "You" is a ring, so the hospital dots underneath stay visible
+    gYou.append("circle").attr("cx", x).attr("cy", y).attr("r", 12)
+      .attr("fill", "none").attr("stroke", "#005eb8").attr("stroke-width", 4)
+      .style("pointer-events", "none");
     gYou.append("text").attr("x", x + 12).attr("y", y + 5).text("You")
       .attr("font-weight", "bold").attr("fill", "#005eb8");
 
