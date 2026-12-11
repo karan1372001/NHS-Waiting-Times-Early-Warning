@@ -155,7 +155,8 @@ async function search() {
     const near = hospitals.map(d => ({ ...d, dist: miles(lat, lon, d.lat, d.lon) }))
       .sort((a, b) => a.dist - b.dist).slice(0, 5);
     const lows = near.filter(d => d.alert === "Low");
-    const best = lows.length ? lows.reduce((a, b) => (b.pct_within_18 > a.pct_within_18 ? b : a))
+    // Best choice = the NEAREST green (low risk) hospital
+    const best = lows.length ? lows[0]
                              : near.reduce((a, b) => (b.pct_within_18 > a.pct_within_18 ? b : a));
 
     document.getElementById("list").innerHTML = near.map(d => `
