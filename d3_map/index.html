@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Find a Hospital with a Shorter Wait</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+<style>
+  body { margin: 0; font-family: Arial, sans-serif; background: #f0f4f5; color: #212b32; }
+  header { background: #005eb8; color: white; padding: 18px 24px; }
+  header h1 { margin: 0; font-size: 24px; }
+  header p { margin: 6px 0 0; font-size: 15px; }
+  .wrap { display: flex; gap: 16px; padding: 16px; flex-wrap: wrap; }
+  .panel { background: white; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .left { flex: 1; min-width: 300px; max-width: 420px; }
+  .right { flex: 2; min-width: 320px; }
+  input { font-size: 16px; padding: 10px; width: 60%; border: 2px solid #4c6272; border-radius: 4px; }
+  button { font-size: 16px; padding: 10px 14px; background: #007f3b; color: white; border: none; border-radius: 4px; cursor: pointer; }
+  button:hover { background: #00662f; }
+  .msg { margin: 10px 0; font-size: 14px; color: #4c6272; }
+  .card { border-left: 6px solid #ccc; padding: 8px 10px; margin: 8px 0; background: #f8f8f8; border-radius: 4px; }
+  .card b { display: block; font-size: 14px; }
+  .card span { font-size: 13px; color: #4c6272; }
+  .best { outline: 3px solid #005eb8; }
+  .legend span { display: inline-block; margin-right: 14px; font-size: 14px; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+  #tip { position: absolute; background: white; border: 1px solid #999; padding: 8px; font-size: 13px; border-radius: 4px; pointer-events: none; display: none; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
+  svg { width: 100%; height: auto; background: #dbe9f4; border-radius: 6px; }
+  label { font-size: 14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Find a Hospital with a Shorter Wait</h1>
+  <p>Type your postcode to see nearby NHS hospitals and how quickly they treat patients.</p>
+</header>
+
+<div class="wrap">
+  <div class="panel left">
+    <h3>1. Enter your postcode</h3>
+    <input id="pc" placeholder="e.g. M13 9WL">
+    <button id="go">Search</button>
+    <div class="msg" id="msg">Example: M13 9WL (Manchester), SW1A 1AA (London)</div>
+    <h3>2. Nearest hospitals</h3>
+    <div id="list"><span class="msg">Your results will appear here.</span></div>
+  </div>
+
+  <div class="panel right">
+    <div class="legend">
+      <span><i class="dot" style="background:#DA291C"></i>High risk (busy)</span>
+      <span><i class="dot" style="background:#ED8B00"></i>Medium risk</span>
+      <span><i class="dot" style="background:#009639"></i>Low risk (shorter wait)</span>
+    </div>
+    <label><input type="checkbox" id="moves" style="width:auto"> Show suggested patient moves</label>
+    <div id="map"></div>
+  </div>
+</div>
+
+<div id="tip"></div>
+
+<script>
+const COLOURS = { High: "#DA291C", Medium: "#ED8B00", Low: "#009639" };
+const W = 700, H = 820;
+
+const svg = d3.select("#map").append("svg").attr("viewBox", `0 0 ${W} ${H}`);
+const gLand = svg.append("g"), gMoves = svg.append("g"), gDots = svg.append("g"), gYou = svg.append("g");
+const tip = d3.select("#tip");
+let hospitals = [], projection;
+
+// Helpers
+const nameOf = d => d["Provider Org Name"] || d.name || "Hospital";
+const pct = v => (v <= 1 ? v * 100 : v).toFixed(0) + "%";
+function miles(lat1, lon1, lat2, lon2) {
+  const r = Math.PI / 180, R = 3959;
+  const a = Math.sin((lat2 - lat1) * r / 2) ** 2 +
+            Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lon2 - lon1) * r / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+// Load the map and our data
+Promise.all([
+  d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json"),
+  d3.json("hospitals.json"),
+  d3.json("matches.json")
+]).then(([world, hosp, matches]) => {
+  hospitals = hosp.filter(d => d.lat && d.lon);
+
+  // Fit the map to where the hospitals are (England)
+  const pts = { type: "MultiPoint", coordinates: hospitals.map(d => [d.lon, d.lat]) };
+  projection = d3.geoMercator().fitExtent([[30, 30], [W - 30, H - 30]], pts);
+  const path = d3.geoPath(projection);
+
+  // Draw the UK land
+  const uk = topojson.feature(world, world.objects.countries).features.filter(f => f.id === "826");
+  gLand.selectAll("path").data(uk).join("path").attr("d", path)
+    .attr("fill", "#ffffff").attr("stroke", "#8aa").attr("stroke-width", 1);
+
+  // Draw hospitals (High on top)
+  const order = { Low: 0, Medium: 1, High: 2 };
+  gDots.selectAll("circle")
+    .data(hospitals.sort((a, b) => order[a.alert] - order[b.alert]))
+    .join("circle")
+    .attr("cx", d => projection([d.lon, d.lat])[0])
+    .attr("cy", d => projection([d.lon, d.lat])[1])
+    .attr("r", 6)
+    .attr("fill", d => COLOURS[d.alert] || "#999")
+    .attr("stroke", "white").attr("stroke-width", 1.2)
+    .on("mousemove", (e, d) => {
+      tip.style("display", "block")
+        .style("left", (e.pageX + 12) + "px").style("top", (e.pageY + 12) + "px")
+        .html(`<b>${nameOf(d)}</b><br>Risk: ${d.alert}<br>Treated within 18 weeks: ${pct(d.pct_within_18)}`);
+    })
+    .on("mouseout", () => tip.style("display", "none"));
+
+  // Suggested patient moves (lines), hidden until ticked
+  gMoves.selectAll("line").data(matches).join("line")
+    .attr("x1", d => projection([d.from_lon, d.from_lat])[0])
+    .attr("y1", d => projection([d.from_lon, d.from_lat])[1])
+    .attr("x2", d => projection([d.to_lon, d.to_lat])[0])
+    .attr("y2", d => projection([d.to_lon, d.to_lat])[1])
+    .attr("stroke", "#005eb8").attr("stroke-width", 2.5).attr("opacity", 0.8);
+  gMoves.style("display", "none");
+  d3.select("#moves").on("change", function () {
+    gMoves.style("display", this.checked ? null : "none");
+  });
+}).catch(err => {
+  document.getElementById("msg").textContent = "Could not load data. Open this page using a local server (see README).";
+  console.error(err);
+});
+
+// Postcode search
+async function search() {
+  const pc = document.getElementById("pc").value.trim();
+  const msg = document.getElementById("msg");
+  if (!pc) { msg.textContent = "Please type a postcode."; return; }
+  msg.textContent = "Searching...";
+  try {
+    const res = await fetch("https://api.postcodes.io/postcodes/" + encodeURIComponent(pc));
+    const json = await res.json();
+    if (json.status !== 200) { msg.textContent = "Postcode not found. Please check and try again."; return; }
+    const { latitude: lat, longitude: lon } = json.result;
+    msg.textContent = "Showing hospitals near " + json.result.postcode;
+
+    // Mark "You" on the map
+    const [x, y] = projection([lon, lat]);
+    gYou.selectAll("*").remove();
+    gYou.append("circle").attr("cx", x).attr("cy", y).attr("r", 9)
+      .attr("fill", "#005eb8").attr("stroke", "white").attr("stroke-width", 3);
+    gYou.append("text").attr("x", x + 12).attr("y", y + 5).text("You")
+      .attr("font-weight", "bold").attr("fill", "#005eb8");
+
+    // 5 nearest hospitals
+    const near = hospitals.map(d => ({ ...d, dist: miles(lat, lon, d.lat, d.lon) }))
+      .sort((a, b) => a.dist - b.dist).slice(0, 5);
+    const lows = near.filter(d => d.alert === "Low");
+    const best = lows.length ? lows.reduce((a, b) => (b.pct_within_18 > a.pct_within_18 ? b : a))
+                             : near.reduce((a, b) => (b.pct_within_18 > a.pct_within_18 ? b : a));
+
+    document.getElementById("list").innerHTML = near.map(d => `
+      <div class="card ${d === best ? "best" : ""}" style="border-left-color:${COLOURS[d.alert]}">
+        <b>${d === best ? "⭐ Best choice: " : ""}${nameOf(d)}</b>
+        <span>${d.dist.toFixed(1)} miles away · ${d.alert} risk · ${pct(d.pct_within_18)} treated within 18 weeks</span>
+      </div>`).join("");
+  } catch (e) {
+    msg.textContent = "Could not reach the postcode service. Check your internet.";
+  }
+}
+document.getElementById("go").addEventListener("click", search);
+document.getElementById("pc").addEventListener("keydown", e => { if (e.key === "Enter") search(); });
+</script>
+</body>
+</html>
