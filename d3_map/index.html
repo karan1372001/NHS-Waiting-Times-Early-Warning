@@ -7,6 +7,7 @@
 <meta name="description" content="Type your postcode to find nearby NHS hospitals in England and see how quickly they treat patients. An MSc research prototype using NHS England open data.">
 <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-tile@1"></script>
 <style>
   :root {
     --blue: #005eb8; --blue-dark: #003087; --blue-light: #e8f1fb;
@@ -88,11 +89,18 @@
   .map-top { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none; }
   .map-legend, .map-tools { background: rgba(255,255,255,.95); border-radius: 8px; padding: 8px 12px; font-size: 13px; pointer-events: auto; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
   .map-legend span { margin-right: 12px; white-space: nowrap; }
-  .map-tools label { display: block; cursor: pointer; }
-  .zoom { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .map-tools label { display: block; cursor: pointer; margin-top: 8px; }
+  .layers { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .layer-btn { border: none; background: var(--white); padding: 6px 11px; font-size: 13px; cursor: pointer; font-family: inherit; color: var(--text); border-right: 1px solid var(--line); }
+  .layer-btn:last-child { border-right: none; }
+  .layer-btn:hover { background: var(--blue-light); }
+  .layer-btn.active { background: var(--blue); color: var(--white); font-weight: 600; }
+  .attrib { position: absolute; right: 0; bottom: 0; background: rgba(255,255,255,.85); font-size: 11px; padding: 2px 8px; border-top-left-radius: 6px; color: #333; max-width: 70%; }
+  .attrib a { color: #333; }
+  .zoom { position: absolute; right: 12px; bottom: 40px; display: flex; flex-direction: column; gap: 6px; }
   .zoom button { width: 38px; height: 38px; border-radius: 8px; border: 1px solid var(--line); background: var(--white); font-size: 20px; cursor: pointer; }
   .zoom button:hover { background: var(--blue-light); }
-  .map-hint { position: absolute; left: 12px; bottom: 12px; background: rgba(255,255,255,.95); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--muted); }
+  .map-hint { position: absolute; left: 12px; bottom: 30px; background: rgba(255,255,255,.95); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--muted); }
   #tip { position: absolute; background: var(--white); border: 1px solid #999; padding: 8px 10px; font-size: 13px; border-radius: 6px; pointer-events: none; display: none; box-shadow: 0 2px 8px rgba(0,0,0,.2); z-index: 60; max-width: 280px; }
 
   /* Details drawer */
@@ -130,11 +138,21 @@
   .about h3 { margin-top: 0; }
   .about ul { padding-left: 20px; margin: 0; }
   .about li { margin-bottom: 6px; }
+  .dev { margin-top: 24px; background: var(--white); border-radius: 12px; padding: 24px; display: flex; gap: 22px; align-items: flex-start; border-left: 6px solid var(--blue); }
+  .dev-avatar { flex: 0 0 72px; height: 72px; border-radius: 50%; background: var(--blue); color: var(--white); display: grid; place-items: center; font-size: 26px; font-weight: 700; }
+  .dev h3 { margin: 0 0 4px; font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .dev-name { margin: 0; font-size: 24px; font-weight: 700; }
+  .dev-role { margin: 2px 0 12px; color: var(--muted); }
+  .dev-links { display: flex; flex-wrap: wrap; gap: 10px 22px; }
+  .dev-links a { text-decoration: none; font-weight: 600; }
+  .dev-links a:hover { text-decoration: underline; }
+  .dev-links span { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--blue-light); font-size: 12px; margin-right: 4px; }
   footer { background: #1d2b36; color: #cfd8dc; padding: 28px 0; font-size: 14px; }
   footer a { color: #ffffff; }
   footer p { margin: 4px 0; }
 
   @media (max-width: 960px) {
+    .dev { flex-direction: column; }
     .hero .container, .finder, .about { grid-template-columns: 1fr; }
     .steps { grid-template-columns: 1fr; }
     .hero h1 { font-size: 34px; }
@@ -225,10 +243,17 @@
             <span><i class="dot" style="background:none;border:3px solid var(--blue)"></i>You</span>
           </div>
           <div class="map-tools">
+            <div class="layers" role="group" aria-label="Map view">
+              <button class="layer-btn active" data-layer="map">Map</button>
+              <button class="layer-btn" data-layer="satellite">Satellite</button>
+              <button class="layer-btn" data-layer="light">Light</button>
+              <button class="layer-btn" data-layer="simple">Simple</button>
+            </div>
             <label><input type="checkbox" id="moves"> Show suggested patient moves</label>
           </div>
         </div>
         <div class="map-hint">Scroll or pinch to zoom · drag to move · click a dot</div>
+        <div class="attrib" id="attrib"></div>
         <div class="zoom">
           <button id="zin" aria-label="Zoom in">+</button>
           <button id="zout" aria-label="Zoom out">−</button>
@@ -263,8 +288,23 @@
           <li>Distances are straight-line, not travel time.</li>
           <li>Direct contact details and online booking are planned as future work.</li>
         </ul>
+      </div>
+    </div>
+    <div class="dev">
+      <div class="dev-avatar">KD</div>
+      <div class="dev-info">
+        <h3>About the developer</h3>
+        <p class="dev-name">Karan Desai</p>
+        <p class="dev-role">MSc Computer Science with Advanced Practice · Teesside University</p>
+        <div class="dev-links">
+          <a href="mailto:desaikaran584@gmail.com"><span>✉</span> desaikaran584@gmail.com</a>
+          <a href="https://github.com/karan1372001" target="_blank" rel="noopener"><span>⌘</span> github.com/karan1372001</a>
+          <a href="https://www.linkedin.com/in/karan-desai-320b74342" target="_blank" rel="noopener"><span>in</span> linkedin.com/in/karan-desai-320b74342</a>
+        </div>
         <div class="btn-row" style="margin-top:16px">
-          <a class="btn btn-secondary" href="https://github.com/karan1372001/NHS-Waiting-Times-Early-Warning" target="_blank" rel="noopener">View the code on GitHub</a>
+          <a class="btn btn-primary" href="https://github.com/karan1372001/NHS-Waiting-Times-Early-Warning" target="_blank" rel="noopener">View the project code</a>
+          <a class="btn btn-secondary" href="https://www.linkedin.com/in/karan-desai-320b74342" target="_blank" rel="noopener">Connect on LinkedIn</a>
+          <a class="btn btn-secondary" href="mailto:desaikaran584@gmail.com">Email me</a>
         </div>
       </div>
     </div>
@@ -273,7 +313,7 @@
 
 <footer>
   <div class="container">
-    <p><b>Find a Shorter Wait</b> – research prototype by Karan Desai, MSc Computer Science with Advanced Practice, Teesside University.</p>
+    <p><b>Find a Shorter Wait</b> – research prototype by Karan Desai, MSc Computer Science with Advanced Practice, Teesside University · <a href="mailto:desaikaran584@gmail.com">desaikaran584@gmail.com</a> · <a href="https://github.com/karan1372001" target="_blank" rel="noopener">GitHub</a> · <a href="https://www.linkedin.com/in/karan-desai-320b74342" target="_blank" rel="noopener">LinkedIn</a></p>
     <p>This is not an official NHS website and does not give medical advice. Always speak to your GP about referrals and treatment choices.</p>
     <p>Contains public sector information from NHS England. Postcode data from <a href="https://postcodes.io" target="_blank" rel="noopener">postcodes.io</a>.</p>
   </div>
@@ -300,9 +340,8 @@ const RISK_TEXT = {
   Medium: "Some pressure – waiting times need watching.",
   Low: "Lower pressure – this hospital is more likely to offer a shorter wait."
 };
-const W = 700, H = 820;
-let hospitals = [], matches = [], projection, zoom, svg, gZoom, gDots, gMoves, gYou, gSel;
-let userLoc = null, currentK = 1;
+let hospitals = [], matches = [], projection, zoom, svg, gDots, gMoves, gYou, gSel, gTiles, gLand;
+let userLoc = null, initT = null;
 
 // ---------- helpers ----------
 const nameOf = d => d["Provider Org Name"] || d.name || "Hospital";
@@ -328,32 +367,74 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 const msgEl = document.getElementById("msg");
 function setMsg(text, isError) { msgEl.textContent = text; msgEl.className = "msg" + (isError ? " error" : ""); }
 
-// ---------- map ----------
-svg = d3.select("#map").append("svg").attr("viewBox", `0 0 ${W} ${H}`).attr("preserveAspectRatio", "xMidYMid meet");
-gZoom = svg.append("g");
-const gLand = gZoom.append("g");
-gMoves = gZoom.append("g").style("display", "none");
-gDots = gZoom.append("g");
-gSel = gZoom.append("g");
-gYou = gZoom.append("g");
-const tip = d3.select("#tip");
+// ---------- map layers (like Google Maps) ----------
+const LAYERS = {
+  map: { url: (x, y, z) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
+         attr: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' },
+  satellite: { url: (x, y, z) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
+         attr: 'Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community' },
+  light: { url: (x, y, z) => `https://basemaps.cartocdn.com/light_all/${z}/${x}/${y}.png`,
+         attr: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>' },
+  simple: { url: null, attr: "Outline: Natural Earth via world-atlas" }
+};
+let layer = "map", lastT = d3.zoomIdentity;
 
-zoom = d3.zoom().scaleExtent([1, 40]).on("zoom", e => {
-  currentK = e.transform.k;
-  gZoom.attr("transform", e.transform);
-  gDots.selectAll("circle").attr("r", 6.5 / currentK).attr("stroke-width", 1.3 / currentK);
-  gMoves.selectAll("line").attr("stroke-width", 2.5 / currentK);
-  gLand.selectAll("path").attr("stroke-width", 1 / currentK);
+const mapEl = document.getElementById("map");
+const W = mapEl.clientWidth || 800, H = mapEl.clientHeight || 680;
+svg = d3.select("#map").append("svg").attr("viewBox", `0 0 ${W} ${H}`);
+gTiles = svg.append("g");
+gLand = svg.append("g");
+gMoves = svg.append("g").style("display", "none");
+gDots = svg.append("g");
+gSel = svg.append("g");
+gYou = svg.append("g");
+const tip = d3.select("#tip");
+const base = d3.geoMercator().scale(1 / (2 * Math.PI)).translate([0, 0]);
+projection = d3.geoMercator();
+const tiler = d3.tile().extent([[0, 0], [W, H]]).tileSize(256).clampX(false);
+const MAXK = 256 * Math.pow(2, 18);
+
+function render(t) {
+  lastT = t;
+  projection.scale(t.k / (2 * Math.PI)).translate([t.x, t.y]);
+  const L = LAYERS[layer];
+  if (L.url) {
+    const tiles = tiler(t);
+    gTiles.selectAll("image").data(tiles, d => d.join(",")).join("image")
+      .attr("href", d => { const [x, y, z] = d3.tileWrap(d); return L.url(x, y, z); })
+      .attr("x", ([x]) => (x + tiles.translate[0]) * tiles.scale)
+      .attr("y", ([, y]) => (y + tiles.translate[1]) * tiles.scale)
+      .attr("width", tiles.scale + 0.5).attr("height", tiles.scale + 0.5);
+    gLand.style("display", "none");
+  } else {
+    gTiles.selectAll("image").remove();
+    gLand.style("display", null).selectAll("path").attr("d", d3.geoPath(projection));
+  }
+  gDots.selectAll("circle").attr("cx", d => projection([d.lon, d.lat])[0]).attr("cy", d => projection([d.lon, d.lat])[1]);
+  gMoves.selectAll("line")
+    .attr("x1", d => projection([d.from_lon, d.from_lat])[0]).attr("y1", d => projection([d.from_lon, d.from_lat])[1])
+    .attr("x2", d => projection([d.to_lon, d.to_lat])[0]).attr("y2", d => projection([d.to_lon, d.to_lat])[1]);
   drawYou(); drawSelected();
-});
-svg.call(zoom);
-document.getElementById("zin").onclick = () => svg.transition().duration(300).call(zoom.scaleBy, 1.8);
-document.getElementById("zout").onclick = () => svg.transition().duration(300).call(zoom.scaleBy, 1 / 1.8);
-document.getElementById("zreset").onclick = () => svg.transition().duration(400).call(zoom.transform, d3.zoomIdentity);
+}
+
+function setLayer(name) {
+  layer = name;
+  gTiles.selectAll("image").remove();
+  document.querySelectorAll(".layer-btn").forEach(b => b.classList.toggle("active", b.dataset.layer === name));
+  document.getElementById("attrib").innerHTML = LAYERS[name].attr;
+  render(lastT);
+}
+document.querySelectorAll(".layer-btn").forEach(b => b.onclick = () => setLayer(b.dataset.layer));
+document.getElementById("attrib").innerHTML = LAYERS[layer].attr;
+
+zoom = d3.zoom().extent([[0, 0], [W, H]]).on("zoom", e => render(e.transform));
+document.getElementById("zin").onclick = () => svg.transition().duration(300).call(zoom.scaleBy, 2);
+document.getElementById("zout").onclick = () => svg.transition().duration(300).call(zoom.scaleBy, 0.5);
+document.getElementById("zreset").onclick = () => initT && svg.transition().duration(500).call(zoom.transform, initT);
 
 function zoomTo(lat, lon, k) {
-  const [x, y] = projection([lon, lat]);
-  svg.transition().duration(700).call(zoom.transform, d3.zoomIdentity.translate(W / 2, H / 2).scale(k).translate(-x, -y));
+  const [x0, y0] = base([lon, lat]);
+  svg.transition().duration(800).call(zoom.transform, d3.zoomIdentity.translate(W / 2 - k * x0, H / 2 - k * y0).scale(k));
 }
 
 Promise.all([
@@ -366,20 +447,15 @@ Promise.all([
   document.getElementById("statTrusts").textContent = hospitals.length;
   document.getElementById("statHigh").textContent = hospitals.filter(d => d.alert === "High").length;
 
-  const pts = { type: "MultiPoint", coordinates: hospitals.map(d => [d.lon, d.lat]) };
-  projection = d3.geoMercator().fitExtent([[30, 40], [W - 30, H - 30]], pts);
-  const path = d3.geoPath(projection);
   const uk = topojson.feature(world, world.objects.countries).features.filter(f => f.id === "826");
-  gLand.selectAll("path").data(uk).join("path").attr("d", path).attr("fill", "#fff").attr("stroke", "#8aa").attr("stroke-width", 1);
+  gLand.selectAll("path").data(uk).join("path").attr("fill", "#fff").attr("stroke", "#8aa").attr("stroke-width", 1);
 
   const order = { Low: 0, Medium: 1, High: 2 };
   gDots.selectAll("circle")
     .data(hospitals.slice().sort((a, b) => (order[a.alert] ?? 0) - (order[b.alert] ?? 0)))
     .join("circle")
-    .attr("cx", d => projection([d.lon, d.lat])[0])
-    .attr("cy", d => projection([d.lon, d.lat])[1])
-    .attr("r", 6.5).attr("fill", d => COLOURS[d.alert] || "#999")
-    .attr("stroke", "#fff").attr("stroke-width", 1.3).style("cursor", "pointer")
+    .attr("r", 7).attr("fill", d => COLOURS[d.alert] || "#999")
+    .attr("stroke", "#fff").attr("stroke-width", 1.8).style("cursor", "pointer")
     .on("mousemove", (e, d) => {
       tip.style("display", "block").style("left", (e.pageX + 14) + "px").style("top", (e.pageY + 14) + "px")
         .html(`<b>${esc(niceName(nameOf(d)))}</b><br>${esc(d.alert)} risk · ${pct(d.pct_within_18)} within 18 weeks<br><span style="color:#005eb8">Click for details</span>`);
@@ -388,10 +464,16 @@ Promise.all([
     .on("click", (e, d) => { e.stopPropagation(); tip.style("display", "none"); openDetails(d); });
 
   gMoves.selectAll("line").data(matches).join("line")
-    .attr("x1", d => projection([d.from_lon, d.from_lat])[0]).attr("y1", d => projection([d.from_lon, d.from_lat])[1])
-    .attr("x2", d => projection([d.to_lon, d.to_lat])[0]).attr("y2", d => projection([d.to_lon, d.to_lat])[1])
-    .attr("stroke", "#005eb8").attr("stroke-width", 2.5).attr("opacity", .8);
+    .attr("stroke", "#005eb8").attr("stroke-width", 3).attr("opacity", .85);
   d3.select("#moves").on("change", function () { gMoves.style("display", this.checked ? null : "none"); });
+
+  // fit the map to all hospitals
+  const xy = hospitals.map(d => base([d.lon, d.lat]));
+  const [x0, x1] = d3.extent(xy, p => p[0]), [y0, y1] = d3.extent(xy, p => p[1]);
+  const k0 = 0.9 * Math.min(W / (x1 - x0), H / (y1 - y0));
+  initT = d3.zoomIdentity.translate(W / 2 - k0 * (x0 + x1) / 2, H / 2 - k0 * (y0 + y1) / 2).scale(k0);
+  zoom.scaleExtent([k0 * 0.6, MAXK]);
+  svg.call(zoom).call(zoom.transform, initT);
 }).catch(err => {
   setMsg("Could not load the hospital data. If you opened this file directly, run it through a local web server.", true);
   console.error(err);
@@ -401,19 +483,19 @@ function drawYou() {
   gYou.selectAll("*").remove();
   if (!userLoc || !projection) return;
   const [x, y] = projection([userLoc.lon, userLoc.lat]);
-  gYou.append("circle").attr("cx", x).attr("cy", y).attr("r", 13 / currentK).attr("fill", "none")
-    .attr("stroke", "#005eb8").attr("stroke-width", 4 / currentK).style("pointer-events", "none");
-  gYou.append("text").attr("x", x + 16 / currentK).attr("y", y + 5 / currentK).text("You")
-    .attr("font-size", 16 / currentK).attr("font-weight", "bold").attr("fill", "#005eb8").style("pointer-events", "none");
+  gYou.append("circle").attr("cx", x).attr("cy", y).attr("r", 14).attr("fill", "rgba(0,94,184,.15)")
+    .attr("stroke", "#005eb8").attr("stroke-width", 4).style("pointer-events", "none");
+  gYou.append("text").attr("x", x + 18).attr("y", y + 6).text("You")
+    .attr("font-size", 16).attr("font-weight", "bold").attr("fill", "#005eb8")
+    .attr("stroke", "#fff").attr("stroke-width", 3).attr("paint-order", "stroke").style("pointer-events", "none");
 }
 let selected = null;
 function drawSelected() {
   gSel.selectAll("*").remove();
   if (!selected || !projection) return;
   const [x, y] = projection([selected.lon, selected.lat]);
-  gSel.append("circle").attr("cx", x).attr("cy", y).attr("r", 11 / currentK).attr("fill", "none")
-    .attr("stroke", "#212b32").attr("stroke-width", 3 / currentK).attr("stroke-dasharray", `${4 / currentK} ${3 / currentK}`)
-    .style("pointer-events", "none");
+  gSel.append("circle").attr("cx", x).attr("cy", y).attr("r", 12).attr("fill", "none")
+    .attr("stroke", "#212b32").attr("stroke-width", 3).attr("stroke-dasharray", "4 3").style("pointer-events", "none");
 }
 
 // ---------- search ----------
@@ -460,7 +542,7 @@ function showNear(lat, lon, label) {
     el.onkeydown = e => { if (e.key === "Enter") openDetails(d); };
   });
   drawYou();
-  zoomTo(lat, lon, 4);
+  zoomTo(lat, lon, 256 * Math.pow(2, 9));
 }
 document.getElementById("go").onclick = searchPostcode;
 document.getElementById("pc").addEventListener("keydown", e => { if (e.key === "Enter") searchPostcode(); });
