@@ -8,6 +8,7 @@
 <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3-tile@1"></script>
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 <style>
   :root {
     --blue: #005eb8; --blue-dark: #003087; --blue-light: #e8f1fb;
@@ -161,6 +162,11 @@
   .next { padding-left: 20px; margin: 0 0 8px; font-size: 14px; }
   .next li { margin-bottom: 4px; }
   @media print { body * { visibility: hidden; } #bookDone, #bookDone * { visibility: visible; } #bookDone { position: absolute; left: 0; top: 0; width: 100%; } #bookDone .btn-row { display: none; } }
+  .mail-status { font-size: 14px; font-weight: 600; padding: 9px 11px; border-radius: 6px; margin-top: 10px; }
+  .mail-status:empty { display: none; }
+  .mail-status.sending { background: var(--blue-light); color: var(--blue-dark); }
+  .mail-status.ok { background: #dff3e6; color: #00662f; }
+  .mail-status.fail, .mail-status.warn { background: #fde8e6; color: #a1180e; }
   footer { background: #1d2b36; color: #cfd8dc; padding: 28px 0; font-size: 14px; }
   footer a { color: #ffffff; }
   footer p { margin: 4px 0; }
@@ -299,7 +305,7 @@
           <li>Data: NHS England Referral to Treatment (RTT) statistics, April 2023 – March 2026.</li>
           <li>Postcode lookup: postcodes.io.</li>
           <li>Distances are straight-line, not travel time.</li>
-          <li>Verified hospital contact details and live online booking are planned as future work. The booking form on this site is a demonstration only.</li>
+          <li>Verified hospital contact details and live online booking are planned as future work. The booking form on this site is a demonstration only: it emails the patient a demo confirmation but sends nothing to the hospital.</li>
         </ul>
       </div>
     </div>
@@ -347,6 +353,14 @@
 <div id="tip"></div>
 
 <script>
+// ===== EMAIL SETTINGS (EmailJS) – paste your 3 codes between the quotes =====
+const EMAILJS_PUBLIC_KEY  = "4XJhWqvsu58pxnk36";
+const EMAILJS_SERVICE_ID  = "service_og8iyb6";
+const EMAILJS_TEMPLATE_ID = "template_tmnrclr";
+// ============================================================================
+const EMAIL_READY = !EMAILJS_PUBLIC_KEY.startsWith("PASTE") && typeof emailjs !== "undefined";
+if (EMAIL_READY) emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
+
 const COLOURS = { High: "#DA291C", Medium: "#ED8B00", Low: "#009639" };
 const RISK_TEXT = {
   High: "Very busy – a high share of patients are close to the 18-week limit and the list is growing.",
@@ -639,7 +653,7 @@ function showBookingForm(d) {
   area.innerHTML = `
     <form class="book" id="bookForm" novalidate>
       <div class="book-head"><b>Appointment request</b><span class="demo-tag">DEMO</span></div>
-      <p class="book-warn">This is a demonstration of a future feature. Nothing is sent to the hospital and nothing you type is stored.</p>
+      <p class="book-warn">This is a demonstration of a future feature. Nothing is sent to the hospital. We email you a demo confirmation, and your details are not saved on this website.</p>
       <label>Full name<input id="bName" autocomplete="name"></label>
       <div class="err" id="eName"></div>
       <label>Email address<input id="bEmail" type="email" autocomplete="email" placeholder="name@example.com"></label>
@@ -674,6 +688,11 @@ function showBookingForm(d) {
     const ref = "DEMO-" + Math.random().toString(36).slice(2, 8).toUpperCase();
     const when = new Date(v("bDate") + "T00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
     demoBookings.push({ ref, hospital: niceName(nameOf(d)) });
+    const mailParams = {
+      to_email: v("bEmail"), to_name: v("bName"), reference: ref,
+      hospital: niceName(nameOf(d)), specialty: v("bSpec"), preferred_date: when,
+      phone: v("bPhone") || "Not given", notes: v("bNotes") || "None"
+    };
     area.innerHTML = `
       <div class="book done" id="bookDone">
         <div class="book-head"><b>✓ Request created</b><span class="demo-tag">DEMO</span></div>
@@ -689,14 +708,30 @@ function showBookingForm(d) {
           <li>The hospital checks your GP referral and clinical priority.</li>
           <li>You receive an email with a confirmed date and time.</li>
         </ol>
-        <p class="book-warn">Demo only: no request has been sent and no email will arrive. To be treated at this hospital, speak to your GP.</p>
+        <div class="mail-status" id="mailStatus"></div>
+        <p class="book-warn">Demo only: no request has been sent to the hospital. To be treated at this hospital, speak to your GP.</p>
         <div class="btn-row"><button class="btn btn-secondary" type="button" onclick="window.print()">Print summary</button><button class="btn btn-secondary" type="button" id="bAgain">New request</button></div>
       </div>`;
     document.getElementById("bAgain").onclick = () => showBookingForm(d);
     document.getElementById("bookDone").scrollIntoView({ behavior: "smooth", block: "start" });
+    sendConfirmationEmail(mailParams);
   };
   f.scrollIntoView({ behavior: "smooth", block: "start" });
   document.getElementById("bName").focus({ preventScroll: true });
+}
+function sendConfirmationEmail(params) {
+  const box = document.getElementById("mailStatus");
+  if (!EMAIL_READY) {
+    box.className = "mail-status warn";
+    box.textContent = "Email confirmation is not switched on yet (EmailJS keys are missing).";
+    return;
+  }
+  box.className = "mail-status sending";
+  box.textContent = "Sending your confirmation email…";
+  emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, params).then(
+    () => { box.className = "mail-status ok"; box.textContent = "✓ Confirmation email sent to " + params.to_email + ". Check your inbox (and your spam folder)."; },
+    err => { box.className = "mail-status fail"; box.textContent = "Sorry, the confirmation email could not be sent right now. Please try again later."; console.error(err); }
+  );
 }
 </script>
 </body>
