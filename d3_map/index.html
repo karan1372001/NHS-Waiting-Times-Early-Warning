@@ -3,175 +3,535 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Find a Hospital with a Shorter Wait</title>
+<title>Find a Shorter Wait – Hospital Waiting Times Finder</title>
+<meta name="description" content="Type your postcode to find nearby NHS hospitals in England and see how quickly they treat patients. An MSc research prototype using NHS England open data.">
 <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
 <style>
-  body { margin: 0; font-family: Arial, sans-serif; background: #f0f4f5; color: #212b32; }
-  header { background: #005eb8; color: white; padding: 18px 24px; }
-  header h1 { margin: 0; font-size: 24px; }
-  header p { margin: 6px 0 0; font-size: 15px; }
-  .wrap { display: flex; gap: 16px; padding: 16px; flex-wrap: wrap; }
-  .panel { background: white; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
-  .left { flex: 1; min-width: 300px; max-width: 420px; }
-  .right { flex: 2; min-width: 320px; }
-  input { font-size: 16px; padding: 10px; width: 60%; border: 2px solid #4c6272; border-radius: 4px; }
-  button { font-size: 16px; padding: 10px 14px; background: #007f3b; color: white; border: none; border-radius: 4px; cursor: pointer; }
-  button:hover { background: #00662f; }
-  .msg { margin: 10px 0; font-size: 14px; color: #4c6272; }
-  .card { border-left: 6px solid #ccc; padding: 8px 10px; margin: 8px 0; background: #f8f8f8; border-radius: 4px; }
-  .card b { display: block; font-size: 14px; }
-  .card span { font-size: 13px; color: #4c6272; }
-  .best { outline: 3px solid #005eb8; }
-  .legend span { display: inline-block; margin-right: 14px; font-size: 14px; }
-  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
-  #tip { position: absolute; background: white; border: 1px solid #999; padding: 8px; font-size: 13px; border-radius: 4px; pointer-events: none; display: none; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
-  svg { width: 100%; height: auto; background: #dbe9f4; border-radius: 6px; }
-  label { font-size: 14px; }
+  :root {
+    --blue: #005eb8; --blue-dark: #003087; --blue-light: #e8f1fb;
+    --red: #da291c; --orange: #ed8b00; --green: #009639;
+    --text: #212b32; --muted: #4c6272; --line: #d8dde0; --bg: #f0f4f5; --white: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+  a { color: var(--blue); }
+  .container { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+
+  /* Top bar */
+  .topbar { background: var(--blue); color: var(--white); position: sticky; top: 0; z-index: 50; }
+  .topbar .container { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; color: var(--white); text-decoration: none; }
+  .brand-mark { width: 34px; height: 34px; border-radius: 8px; background: var(--white); color: var(--blue); display: grid; place-items: center; font-size: 18px; font-weight: 800; }
+  .nav a { color: var(--white); text-decoration: none; margin-left: 22px; font-size: 15px; opacity: .92; }
+  .nav a:hover { opacity: 1; text-decoration: underline; }
+
+  /* Hero */
+  .hero { background: linear-gradient(135deg, var(--blue-dark), var(--blue)); color: var(--white); padding: 64px 0 56px; }
+  .hero .container { display: grid; grid-template-columns: 1.3fr 1fr; gap: 40px; align-items: center; }
+  .eyebrow { display: inline-block; background: rgba(255,255,255,.15); padding: 4px 12px; border-radius: 20px; font-size: 13px; margin-bottom: 14px; }
+  .hero h1 { font-size: 44px; line-height: 1.15; margin: 0 0 16px; }
+  .hero p.lead { font-size: 19px; margin: 0 0 28px; max-width: 560px; opacity: .95; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; padding: 12px 20px; border-radius: 6px; border: 2px solid transparent; cursor: pointer; text-decoration: none; font-family: inherit; }
+  .btn-primary { background: var(--green); color: var(--white); }
+  .btn-primary:hover { background: #007f30; }
+  .btn-light { background: var(--white); color: var(--blue); }
+  .btn-light:hover { background: var(--blue-light); }
+  .btn-outline { background: transparent; color: var(--white); border-color: rgba(255,255,255,.7); }
+  .btn-outline:hover { background: rgba(255,255,255,.1); }
+  .btn-secondary { background: var(--white); color: var(--blue); border-color: var(--blue); }
+  .btn-secondary:hover { background: var(--blue-light); }
+  .btn-row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .hero-card { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.25); border-radius: 14px; padding: 22px; }
+  .hero-card h3 { margin: 0 0 12px; font-size: 16px; font-weight: 600; opacity: .9; }
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .stat { background: rgba(255,255,255,.12); border-radius: 10px; padding: 14px; }
+  .stat b { display: block; font-size: 28px; line-height: 1.1; }
+  .stat span { font-size: 13px; opacity: .9; }
+
+  /* Sections */
+  section { padding: 56px 0; scroll-margin-top: 64px; }
+  .hero { scroll-margin-top: 64px; }
+  .section-title { font-size: 30px; margin: 0 0 8px; }
+  .section-sub { color: var(--muted); margin: 0 0 28px; font-size: 17px; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .step { background: var(--white); border-radius: 12px; padding: 24px; border-top: 5px solid var(--blue); }
+  .step .num { width: 36px; height: 36px; border-radius: 50%; background: var(--blue); color: var(--white); display: grid; place-items: center; font-weight: 700; margin-bottom: 12px; }
+  .step h3 { margin: 0 0 6px; font-size: 19px; }
+  .step p { margin: 0; color: var(--muted); }
+  .legend-row { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 22px; background: var(--white); border-radius: 12px; padding: 16px 20px; }
+  .dot { display: inline-block; width: 13px; height: 13px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+
+  /* Finder */
+  #finder { background: var(--white); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .finder { display: grid; grid-template-columns: 400px 1fr; gap: 20px; }
+  .panel { background: var(--bg); border-radius: 12px; padding: 20px; }
+  .search-row { display: flex; gap: 8px; }
+  .search-row input { flex: 1; font-size: 17px; padding: 11px 12px; border: 2px solid var(--muted); border-radius: 6px; font-family: inherit; min-width: 0; }
+  .search-row input:focus { outline: 3px solid #ffeb3b; border-color: var(--text); }
+  .msg { margin: 10px 0 4px; font-size: 14px; color: var(--muted); min-height: 21px; }
+  .msg.error { color: var(--red); }
+  .loc-link { background: none; border: none; color: var(--blue); cursor: pointer; padding: 0; font-size: 14px; text-decoration: underline; font-family: inherit; }
+  .results { margin-top: 14px; max-height: 560px; overflow-y: auto; padding-right: 4px; }
+  .card { background: var(--white); border-left: 6px solid #ccc; border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; cursor: pointer; transition: transform .1s, box-shadow .1s; }
+  .card:hover { transform: translateY(-1px); box-shadow: 0 3px 10px rgba(0,0,0,.1); }
+  .card.best { outline: 3px solid var(--blue); }
+  .card .best-tag { display: inline-block; background: var(--blue); color: var(--white); font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px; margin-bottom: 6px; }
+  .card h4 { margin: 0 0 4px; font-size: 16px; }
+  .card .meta { font-size: 14px; color: var(--muted); }
+  .card .more { font-size: 13px; color: var(--blue); margin-top: 6px; font-weight: 600; }
+  .empty { color: var(--muted); font-size: 15px; background: var(--white); border-radius: 8px; padding: 16px; }
+
+  .map-wrap { position: relative; background: #dbe9f4; border-radius: 12px; overflow: hidden; height: 680px; }
+  .map-wrap svg { width: 100%; height: 100%; display: block; cursor: grab; }
+  .map-top { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none; }
+  .map-legend, .map-tools { background: rgba(255,255,255,.95); border-radius: 8px; padding: 8px 12px; font-size: 13px; pointer-events: auto; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+  .map-legend span { margin-right: 12px; white-space: nowrap; }
+  .map-tools label { display: block; cursor: pointer; }
+  .zoom { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .zoom button { width: 38px; height: 38px; border-radius: 8px; border: 1px solid var(--line); background: var(--white); font-size: 20px; cursor: pointer; }
+  .zoom button:hover { background: var(--blue-light); }
+  .map-hint { position: absolute; left: 12px; bottom: 12px; background: rgba(255,255,255,.95); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--muted); }
+  #tip { position: absolute; background: var(--white); border: 1px solid #999; padding: 8px 10px; font-size: 13px; border-radius: 6px; pointer-events: none; display: none; box-shadow: 0 2px 8px rgba(0,0,0,.2); z-index: 60; max-width: 280px; }
+
+  /* Details drawer */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 80; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .overlay.open { opacity: 1; pointer-events: auto; }
+  .drawer { position: fixed; top: 0; right: 0; height: 100%; width: 460px; max-width: 100%; background: var(--white); z-index: 90; transform: translateX(100%); transition: transform .25s; overflow-y: auto; box-shadow: -4px 0 20px rgba(0,0,0,.2); }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head { padding: 22px 24px 18px; color: var(--white); background: var(--blue); position: relative; }
+  .drawer-head h2 { margin: 6px 40px 4px 0; font-size: 22px; line-height: 1.25; }
+  .drawer-head .code { font-size: 13px; opacity: .9; }
+  .close { position: absolute; top: 14px; right: 14px; width: 36px; height: 36px; border-radius: 50%; border: none; background: rgba(255,255,255,.2); color: var(--white); font-size: 20px; cursor: pointer; }
+  .close:hover { background: rgba(255,255,255,.35); }
+  .badge { display: inline-block; font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 12px; background: var(--white); }
+  .drawer-body { padding: 20px 24px 30px; }
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }
+  .kpi { background: var(--bg); border-radius: 8px; padding: 12px; }
+  .kpi b { display: block; font-size: 22px; }
+  .kpi span { font-size: 13px; color: var(--muted); }
+  .bar { height: 10px; background: #e3e8eb; border-radius: 5px; overflow: hidden; margin: 6px 0 2px; position: relative; }
+  .bar i { display: block; height: 100%; }
+  .bar .target { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); left: 92%; }
+  .drawer h3 { font-size: 17px; margin: 22px 0 8px; }
+  .explain { font-size: 15px; color: var(--muted); margin: 0 0 6px; }
+  .contact-row { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .contact-row span:first-child { color: var(--muted); }
+  .na { color: var(--muted); font-style: italic; }
+  .note { background: #fff9e5; border-left: 4px solid #ffb81c; padding: 10px 12px; font-size: 14px; border-radius: 0 6px 6px 0; margin-top: 12px; }
+  .moves li { margin-bottom: 6px; font-size: 15px; }
+  .drawer .btn-row { margin-top: 14px; }
+  .drawer .btn { font-size: 15px; padding: 10px 16px; }
+
+  /* About + footer */
+  .about { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; }
+  .about .box { background: var(--white); border-radius: 12px; padding: 24px; }
+  .about h3 { margin-top: 0; }
+  .about ul { padding-left: 20px; margin: 0; }
+  .about li { margin-bottom: 6px; }
+  footer { background: #1d2b36; color: #cfd8dc; padding: 28px 0; font-size: 14px; }
+  footer a { color: #ffffff; }
+  footer p { margin: 4px 0; }
+
+  @media (max-width: 960px) {
+    .hero .container, .finder, .about { grid-template-columns: 1fr; }
+    .steps { grid-template-columns: 1fr; }
+    .hero h1 { font-size: 34px; }
+    .nav { display: none; }
+    .map-wrap { height: 520px; }
+  }
 </style>
 </head>
 <body>
 
-<header>
-  <h1>Find a Hospital with a Shorter Wait</h1>
-  <p>Type your postcode to see nearby NHS hospitals and how quickly they treat patients.</p>
+<header class="topbar">
+  <div class="container">
+    <a class="brand" href="#home"><span class="brand-mark">+</span> Find a Shorter Wait</a>
+    <nav class="nav">
+      <a href="#home">Home</a>
+      <a href="#how">How it works</a>
+      <a href="#finder">Find a hospital</a>
+      <a href="#about">About</a>
+    </nav>
+  </div>
 </header>
 
-<div class="wrap">
-  <div class="panel left">
-    <h3>1. Enter your postcode</h3>
-    <input id="pc" placeholder="e.g. M13 9WL">
-    <button id="go">Search</button>
-    <div class="msg" id="msg">Example: M13 9WL (Manchester), SW1A 1AA (London)</div>
-    <h3>2. Nearest hospitals</h3>
-    <div id="list"><span class="msg">Your results will appear here.</span></div>
-  </div>
-
-  <div class="panel right">
-    <div class="legend">
-      <span><i class="dot" style="background:#DA291C"></i>High risk (busy)</span>
-      <span><i class="dot" style="background:#ED8B00"></i>Medium risk</span>
-      <span><i class="dot" style="background:#009639"></i>Low risk (shorter wait)</span>
+<!-- HOME -->
+<div class="hero" id="home">
+  <div class="container">
+    <div>
+      <span class="eyebrow">Hospital waiting times in England</span>
+      <h1>Find a hospital near you with a shorter wait</h1>
+      <p class="lead">Type your postcode to see nearby NHS hospitals, how busy they are, and how many patients they treat within the 18-week target.</p>
+      <div class="btn-row">
+        <a class="btn btn-primary" href="#finder" id="heroFind">Find a hospital</a>
+        <button class="btn btn-light" id="heroLocate">Use my location</button>
+        <a class="btn btn-outline" href="#how">How it works</a>
+      </div>
     </div>
-    <label><input type="checkbox" id="moves" style="width:auto"> Show suggested patient moves</label>
-    <div id="map"></div>
+    <div class="hero-card">
+      <h3>From our analysis of NHS England data (Apr 2023 – Mar 2026)</h3>
+      <div class="stat-grid">
+        <div class="stat"><b id="statTrusts">141</b><span>NHS trusts analysed</span></div>
+        <div class="stat"><b id="statHigh">29</b><span>trusts at high risk</span></div>
+        <div class="stat"><b>Week 12</b><span>early warning, 6 weeks before the limit</span></div>
+        <div class="stat"><b>~51,000</b><span>more patients a month treated in time (tested on past data)</span></div>
+      </div>
+    </div>
   </div>
 </div>
+
+<!-- HOW IT WORKS -->
+<section id="how">
+  <div class="container">
+    <h2 class="section-title">How it works</h2>
+    <p class="section-sub">Three simple steps to compare hospitals near you.</p>
+    <div class="steps">
+      <div class="step"><div class="num">1</div><h3>Enter your postcode</h3><p>Or use your location. We find your area and the hospitals closest to you.</p></div>
+      <div class="step"><div class="num">2</div><h3>Compare nearby hospitals</h3><p>Each hospital is coloured by how busy it is, and we highlight the nearest hospital with a shorter wait.</p></div>
+      <div class="step"><div class="num">3</div><h3>Click a hospital for details</h3><p>See its waiting performance, region and contact options, then talk to your GP about your choice.</p></div>
+    </div>
+    <div class="legend-row">
+      <div><span class="dot" style="background:var(--red)"></span><b>High risk</b> – very busy, longer waits likely</div>
+      <div><span class="dot" style="background:var(--orange)"></span><b>Medium risk</b> – some pressure</div>
+      <div><span class="dot" style="background:var(--green)"></span><b>Low risk</b> – shorter waits likely</div>
+    </div>
+  </div>
+</section>
+
+<!-- FINDER -->
+<section id="finder">
+  <div class="container">
+    <h2 class="section-title">Find a hospital</h2>
+    <p class="section-sub">Click any hospital in the list or on the map to see its details.</p>
+    <div class="finder">
+      <div class="panel">
+        <label for="pc"><b>Enter your postcode</b></label>
+        <div class="search-row" style="margin-top:8px">
+          <input id="pc" placeholder="e.g. TS1 3BA" autocomplete="postal-code">
+          <button class="btn btn-primary" id="go">Search</button>
+        </div>
+        <div class="msg" id="msg">Or <button class="loc-link" id="locate">use my current location</button></div>
+        <div class="results" id="list"><div class="empty">Your nearest hospitals will appear here.</div></div>
+      </div>
+      <div class="map-wrap" id="mapWrap">
+        <div id="map" style="height:100%"></div>
+        <div class="map-top">
+          <div class="map-legend">
+            <span><i class="dot" style="background:var(--red)"></i>High</span>
+            <span><i class="dot" style="background:var(--orange)"></i>Medium</span>
+            <span><i class="dot" style="background:var(--green)"></i>Low</span>
+            <span><i class="dot" style="background:none;border:3px solid var(--blue)"></i>You</span>
+          </div>
+          <div class="map-tools">
+            <label><input type="checkbox" id="moves"> Show suggested patient moves</label>
+          </div>
+        </div>
+        <div class="map-hint">Scroll or pinch to zoom · drag to move · click a dot</div>
+        <div class="zoom">
+          <button id="zin" aria-label="Zoom in">+</button>
+          <button id="zout" aria-label="Zoom out">−</button>
+          <button id="zreset" aria-label="Reset map" style="font-size:15px">⟲</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ABOUT -->
+<section id="about">
+  <div class="container">
+    <h2 class="section-title">About this project</h2>
+    <p class="section-sub">An MSc Computer Science project at Teesside University.</p>
+    <div class="about">
+      <div class="box">
+        <h3>What this system does</h3>
+        <ul>
+          <li><b>Predicts</b> hospital waiting lists six weeks ahead using machine learning.</li>
+          <li><b>Warns early</b> at week 12, before patients miss the 18-week standard.</li>
+          <li><b>Matches fairly</b> – suggests moving patients to nearby hospitals with spare capacity, prioritising the most deprived areas.</li>
+          <li><b>Tested on real data</b> – replayed on three years of NHS England data to measure its impact.</li>
+        </ul>
+        <p style="margin:16px 0 0">A Power BI dashboard supports hospital managers, and this website supports patients.</p>
+      </div>
+      <div class="box">
+        <h3>Data and limitations</h3>
+        <ul>
+          <li>Data: NHS England Referral to Treatment (RTT) statistics, April 2023 – March 2026.</li>
+          <li>Postcode lookup: postcodes.io.</li>
+          <li>Distances are straight-line, not travel time.</li>
+          <li>Direct contact details and online booking are planned as future work.</li>
+        </ul>
+        <div class="btn-row" style="margin-top:16px">
+          <a class="btn btn-secondary" href="https://github.com/karan1372001/NHS-Waiting-Times-Early-Warning" target="_blank" rel="noopener">View the code on GitHub</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="container">
+    <p><b>Find a Shorter Wait</b> – research prototype by Karan Desai, MSc Computer Science with Advanced Practice, Teesside University.</p>
+    <p>This is not an official NHS website and does not give medical advice. Always speak to your GP about referrals and treatment choices.</p>
+    <p>Contains public sector information from NHS England. Postcode data from <a href="https://postcodes.io" target="_blank" rel="noopener">postcodes.io</a>.</p>
+  </div>
+</footer>
+
+<!-- DETAILS DRAWER -->
+<div class="overlay" id="overlay"></div>
+<aside class="drawer" id="drawer" aria-hidden="true" role="dialog" aria-label="Hospital details">
+  <div class="drawer-head" id="dHead">
+    <button class="close" id="dClose" aria-label="Close">×</button>
+    <span class="badge" id="dBadge">Low risk</span>
+    <h2 id="dName">Hospital</h2>
+    <div class="code" id="dCode"></div>
+  </div>
+  <div class="drawer-body" id="dBody"></div>
+</aside>
 
 <div id="tip"></div>
 
 <script>
 const COLOURS = { High: "#DA291C", Medium: "#ED8B00", Low: "#009639" };
+const RISK_TEXT = {
+  High: "Very busy – a high share of patients are close to the 18-week limit and the list is growing.",
+  Medium: "Some pressure – waiting times need watching.",
+  Low: "Lower pressure – this hospital is more likely to offer a shorter wait."
+};
 const W = 700, H = 820;
+let hospitals = [], matches = [], projection, zoom, svg, gZoom, gDots, gMoves, gYou, gSel;
+let userLoc = null, currentK = 1;
 
-const svg = d3.select("#map").append("svg").attr("viewBox", `0 0 ${W} ${H}`);
-const gLand = svg.append("g"), gMoves = svg.append("g"), gDots = svg.append("g"), gYou = svg.append("g");
-const tip = d3.select("#tip");
-let hospitals = [], projection;
-
-// Helpers
+// ---------- helpers ----------
 const nameOf = d => d["Provider Org Name"] || d.name || "Hospital";
-const pct = v => (v <= 1 ? v * 100 : v).toFixed(0) + "%";
+const codeOf = d => d["Provider Org Code"] || d.code || "";
+const pctNum = v => (v == null || isNaN(v)) ? null : (v <= 1 ? v * 100 : +v);
+const pct = v => pctNum(v) == null ? "n/a" : pctNum(v).toFixed(0) + "%";
+const num = v => (v == null || isNaN(v)) ? "n/a" : Math.round(+v).toLocaleString("en-GB");
+const firstOf = (d, keys) => { for (const k of keys) if (d[k] != null && d[k] !== "") return d[k]; return null; };
+const SMALL = new Set(["and", "of", "the", "for", "at", "in", "on"]);
+function niceName(s) {
+  return String(s).toLowerCase().split(" ").map((w, i) => {
+    if (w === "nhs") return "NHS";
+    if (i > 0 && SMALL.has(w)) return w;
+    return w.replace(/(^|[-'(])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+  }).join(" ");
+}
 function miles(lat1, lon1, lat2, lon2) {
   const r = Math.PI / 180, R = 3959;
-  const a = Math.sin((lat2 - lat1) * r / 2) ** 2 +
-            Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lon2 - lon1) * r / 2) ** 2;
+  const a = Math.sin((lat2 - lat1) * r / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lon2 - lon1) * r / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(a));
 }
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const msgEl = document.getElementById("msg");
+function setMsg(text, isError) { msgEl.textContent = text; msgEl.className = "msg" + (isError ? " error" : ""); }
 
-// Load the map and our data
+// ---------- map ----------
+svg = d3.select("#map").append("svg").attr("viewBox", `0 0 ${W} ${H}`).attr("preserveAspectRatio", "xMidYMid meet");
+gZoom = svg.append("g");
+const gLand = gZoom.append("g");
+gMoves = gZoom.append("g").style("display", "none");
+gDots = gZoom.append("g");
+gSel = gZoom.append("g");
+gYou = gZoom.append("g");
+const tip = d3.select("#tip");
+
+zoom = d3.zoom().scaleExtent([1, 40]).on("zoom", e => {
+  currentK = e.transform.k;
+  gZoom.attr("transform", e.transform);
+  gDots.selectAll("circle").attr("r", 6.5 / currentK).attr("stroke-width", 1.3 / currentK);
+  gMoves.selectAll("line").attr("stroke-width", 2.5 / currentK);
+  gLand.selectAll("path").attr("stroke-width", 1 / currentK);
+  drawYou(); drawSelected();
+});
+svg.call(zoom);
+document.getElementById("zin").onclick = () => svg.transition().duration(300).call(zoom.scaleBy, 1.8);
+document.getElementById("zout").onclick = () => svg.transition().duration(300).call(zoom.scaleBy, 1 / 1.8);
+document.getElementById("zreset").onclick = () => svg.transition().duration(400).call(zoom.transform, d3.zoomIdentity);
+
+function zoomTo(lat, lon, k) {
+  const [x, y] = projection([lon, lat]);
+  svg.transition().duration(700).call(zoom.transform, d3.zoomIdentity.translate(W / 2, H / 2).scale(k).translate(-x, -y));
+}
+
 Promise.all([
   d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json"),
   d3.json("hospitals.json"),
   d3.json("matches.json")
-]).then(([world, hosp, matches]) => {
-  hospitals = hosp.filter(d => d.lat && d.lon);
+]).then(([world, hosp, mt]) => {
+  hospitals = hosp.filter(d => d.lat != null && d.lon != null);
+  matches = mt || [];
+  document.getElementById("statTrusts").textContent = hospitals.length;
+  document.getElementById("statHigh").textContent = hospitals.filter(d => d.alert === "High").length;
 
-  // Fit the map to where the hospitals are (England)
   const pts = { type: "MultiPoint", coordinates: hospitals.map(d => [d.lon, d.lat]) };
-  projection = d3.geoMercator().fitExtent([[30, 30], [W - 30, H - 30]], pts);
+  projection = d3.geoMercator().fitExtent([[30, 40], [W - 30, H - 30]], pts);
   const path = d3.geoPath(projection);
-
-  // Draw the UK land
   const uk = topojson.feature(world, world.objects.countries).features.filter(f => f.id === "826");
-  gLand.selectAll("path").data(uk).join("path").attr("d", path)
-    .attr("fill", "#ffffff").attr("stroke", "#8aa").attr("stroke-width", 1);
+  gLand.selectAll("path").data(uk).join("path").attr("d", path).attr("fill", "#fff").attr("stroke", "#8aa").attr("stroke-width", 1);
 
-  // Draw hospitals (High on top)
   const order = { Low: 0, Medium: 1, High: 2 };
   gDots.selectAll("circle")
-    .data(hospitals.sort((a, b) => order[a.alert] - order[b.alert]))
+    .data(hospitals.slice().sort((a, b) => (order[a.alert] ?? 0) - (order[b.alert] ?? 0)))
     .join("circle")
     .attr("cx", d => projection([d.lon, d.lat])[0])
     .attr("cy", d => projection([d.lon, d.lat])[1])
-    .attr("r", 6)
-    .attr("fill", d => COLOURS[d.alert] || "#999")
-    .attr("stroke", "white").attr("stroke-width", 1.2)
+    .attr("r", 6.5).attr("fill", d => COLOURS[d.alert] || "#999")
+    .attr("stroke", "#fff").attr("stroke-width", 1.3).style("cursor", "pointer")
     .on("mousemove", (e, d) => {
-      tip.style("display", "block")
-        .style("left", (e.pageX + 12) + "px").style("top", (e.pageY + 12) + "px")
-        .html(`<b>${nameOf(d)}</b><br>Risk: ${d.alert}<br>Treated within 18 weeks: ${pct(d.pct_within_18)}`);
+      tip.style("display", "block").style("left", (e.pageX + 14) + "px").style("top", (e.pageY + 14) + "px")
+        .html(`<b>${esc(niceName(nameOf(d)))}</b><br>${esc(d.alert)} risk · ${pct(d.pct_within_18)} within 18 weeks<br><span style="color:#005eb8">Click for details</span>`);
     })
-    .on("mouseout", () => tip.style("display", "none"));
+    .on("mouseout", () => tip.style("display", "none"))
+    .on("click", (e, d) => { e.stopPropagation(); tip.style("display", "none"); openDetails(d); });
 
-  // Suggested patient moves (lines), hidden until ticked
   gMoves.selectAll("line").data(matches).join("line")
-    .attr("x1", d => projection([d.from_lon, d.from_lat])[0])
-    .attr("y1", d => projection([d.from_lon, d.from_lat])[1])
-    .attr("x2", d => projection([d.to_lon, d.to_lat])[0])
-    .attr("y2", d => projection([d.to_lon, d.to_lat])[1])
-    .attr("stroke", "#005eb8").attr("stroke-width", 2.5).attr("opacity", 0.8);
-  gMoves.style("display", "none");
-  d3.select("#moves").on("change", function () {
-    gMoves.style("display", this.checked ? null : "none");
-  });
+    .attr("x1", d => projection([d.from_lon, d.from_lat])[0]).attr("y1", d => projection([d.from_lon, d.from_lat])[1])
+    .attr("x2", d => projection([d.to_lon, d.to_lat])[0]).attr("y2", d => projection([d.to_lon, d.to_lat])[1])
+    .attr("stroke", "#005eb8").attr("stroke-width", 2.5).attr("opacity", .8);
+  d3.select("#moves").on("change", function () { gMoves.style("display", this.checked ? null : "none"); });
 }).catch(err => {
-  document.getElementById("msg").textContent = "Could not load data. Open this page using a local server (see README).";
+  setMsg("Could not load the hospital data. If you opened this file directly, run it through a local web server.", true);
   console.error(err);
 });
 
-// Postcode search
-async function search() {
+function drawYou() {
+  gYou.selectAll("*").remove();
+  if (!userLoc || !projection) return;
+  const [x, y] = projection([userLoc.lon, userLoc.lat]);
+  gYou.append("circle").attr("cx", x).attr("cy", y).attr("r", 13 / currentK).attr("fill", "none")
+    .attr("stroke", "#005eb8").attr("stroke-width", 4 / currentK).style("pointer-events", "none");
+  gYou.append("text").attr("x", x + 16 / currentK).attr("y", y + 5 / currentK).text("You")
+    .attr("font-size", 16 / currentK).attr("font-weight", "bold").attr("fill", "#005eb8").style("pointer-events", "none");
+}
+let selected = null;
+function drawSelected() {
+  gSel.selectAll("*").remove();
+  if (!selected || !projection) return;
+  const [x, y] = projection([selected.lon, selected.lat]);
+  gSel.append("circle").attr("cx", x).attr("cy", y).attr("r", 11 / currentK).attr("fill", "none")
+    .attr("stroke", "#212b32").attr("stroke-width", 3 / currentK).attr("stroke-dasharray", `${4 / currentK} ${3 / currentK}`)
+    .style("pointer-events", "none");
+}
+
+// ---------- search ----------
+async function searchPostcode() {
   const pc = document.getElementById("pc").value.trim();
-  const msg = document.getElementById("msg");
-  if (!pc) { msg.textContent = "Please type a postcode."; return; }
-  msg.textContent = "Searching...";
+  if (!pc) { setMsg("Please enter a postcode.", true); return; }
+  setMsg("Searching…");
   try {
     const res = await fetch("https://api.postcodes.io/postcodes/" + encodeURIComponent(pc));
     const json = await res.json();
-    if (json.status !== 200) { msg.textContent = "Postcode not found. Please check and try again."; return; }
-    const { latitude: lat, longitude: lon } = json.result;
-    msg.textContent = "Showing hospitals near " + json.result.postcode;
-
-    // Mark "You" on the map
-    const [x, y] = projection([lon, lat]);
-    gYou.selectAll("*").remove();
-    // "You" is a ring, so the hospital dots underneath stay visible
-    gYou.append("circle").attr("cx", x).attr("cy", y).attr("r", 12)
-      .attr("fill", "none").attr("stroke", "#005eb8").attr("stroke-width", 4)
-      .style("pointer-events", "none");
-    gYou.append("text").attr("x", x + 12).attr("y", y + 5).text("You")
-      .attr("font-weight", "bold").attr("fill", "#005eb8");
-
-    // 5 nearest hospitals
-    const near = hospitals.map(d => ({ ...d, dist: miles(lat, lon, d.lat, d.lon) }))
-      .sort((a, b) => a.dist - b.dist).slice(0, 5);
-    const lows = near.filter(d => d.alert === "Low");
-    // Best choice = the NEAREST green (low risk) hospital
-    const best = lows.length ? lows[0]
-                             : near.reduce((a, b) => (b.pct_within_18 > a.pct_within_18 ? b : a));
-
-    document.getElementById("list").innerHTML = near.map(d => `
-      <div class="card ${d === best ? "best" : ""}" style="border-left-color:${COLOURS[d.alert]}">
-        <b>${d === best ? "⭐ Best choice: " : ""}${nameOf(d)}</b>
-        <span>${d.dist.toFixed(1)} miles away · ${d.alert} risk · ${pct(d.pct_within_18)} treated within 18 weeks</span>
-      </div>`).join("");
+    if (json.status !== 200 || !json.result) { setMsg("Postcode not found. Please check it and try again.", true); return; }
+    showNear(json.result.latitude, json.result.longitude, json.result.postcode);
   } catch (e) {
-    msg.textContent = "Could not reach the postcode service. Check your internet.";
+    setMsg("Could not reach the postcode service. Please check your internet connection.", true);
   }
 }
-document.getElementById("go").addEventListener("click", search);
-document.getElementById("pc").addEventListener("keydown", e => { if (e.key === "Enter") search(); });
+function useLocation() {
+  document.getElementById("finder").scrollIntoView();
+  if (!navigator.geolocation) { setMsg("Your browser does not support location. Please enter a postcode.", true); return; }
+  setMsg("Finding your location…");
+  navigator.geolocation.getCurrentPosition(
+    p => showNear(p.coords.latitude, p.coords.longitude, "your location"),
+    () => setMsg("We couldn't get your location. Please enter a postcode instead.", true),
+    { timeout: 10000 }
+  );
+}
+function showNear(lat, lon, label) {
+  if (!hospitals.length) { setMsg("Hospital data is still loading – please try again in a moment.", true); return; }
+  userLoc = { lat, lon, label };
+  setMsg("Showing the nearest hospitals to " + label + ".");
+  hospitals.forEach(d => d.dist = miles(lat, lon, d.lat, d.lon));
+  const near = hospitals.slice().sort((a, b) => a.dist - b.dist).slice(0, 8);
+  const best = near.find(d => d.alert === "Low") || near[0];
+  document.getElementById("list").innerHTML = near.map((d, i) => `
+    <div class="card ${d === best ? "best" : ""}" data-i="${i}" style="border-left-color:${COLOURS[d.alert] || "#ccc"}" tabindex="0" role="button">
+      ${d === best ? '<span class="best-tag">⭐ Best choice – nearest low-risk hospital</span>' : ""}
+      <h4>${esc(niceName(nameOf(d)))}</h4>
+      <div class="meta">${d.dist.toFixed(1)} miles · ${esc(d.alert)} risk · ${pct(d.pct_within_18)} treated within 18 weeks</div>
+      <div class="more">View details →</div>
+    </div>`).join("");
+  document.querySelectorAll("#list .card").forEach(el => {
+    const d = near[+el.dataset.i];
+    el.onclick = () => openDetails(d);
+    el.onkeydown = e => { if (e.key === "Enter") openDetails(d); };
+  });
+  drawYou();
+  zoomTo(lat, lon, 4);
+}
+document.getElementById("go").onclick = searchPostcode;
+document.getElementById("pc").addEventListener("keydown", e => { if (e.key === "Enter") searchPostcode(); });
+document.getElementById("locate").onclick = useLocation;
+document.getElementById("heroLocate").onclick = useLocation;
+document.getElementById("heroFind").addEventListener("click", () => setTimeout(() => document.getElementById("pc").focus(), 400));
+
+// ---------- details drawer ----------
+const drawer = document.getElementById("drawer"), overlay = document.getElementById("overlay");
+function closeDetails() { drawer.classList.remove("open"); overlay.classList.remove("open"); drawer.setAttribute("aria-hidden", "true"); selected = null; drawSelected(); }
+document.getElementById("dClose").onclick = closeDetails;
+overlay.onclick = closeDetails;
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDetails(); });
+
+function openDetails(d) {
+  selected = d; drawSelected();
+  const name = nameOf(d), nice = niceName(name), colour = COLOURS[d.alert] || "#999";
+  const p = pctNum(d.pct_within_18);
+  const region = firstOf(d, ["region", "Region", "region_name"]);
+  const waiting = firstOf(d, ["waiting", "total_waiting", "Waiting"]);
+  const postcode = firstOf(d, ["postcode", "Postcode", "post_code"]);
+  const dist = userLoc ? miles(userLoc.lat, userLoc.lon, d.lat, d.lon) : null;
+
+  document.getElementById("dHead").style.background = colour === "#ED8B00" ? "#b86a00" : colour === "#009639" ? "#007f30" : colour;
+  const badge = document.getElementById("dBadge");
+  badge.textContent = (d.alert || "Unknown") + " risk"; badge.style.color = colour;
+  document.getElementById("dName").textContent = nice;
+  document.getElementById("dCode").textContent = codeOf(d) ? "NHS organisation code: " + codeOf(d) : "";
+
+  const sends = matches.filter(m => m.from_hospital === name);
+  const receives = matches.filter(m => m.to_hospital === name);
+  let movesHtml = "";
+  if (sends.length || receives.length) {
+    movesHtml = `<h3>Suggested patient moves</h3><ul class="moves">` +
+      sends.map(m => `<li>Could send <b>${num(m.patients)}</b> patients to ${esc(niceName(m.to_hospital))} (${(+m.km).toFixed(0)} km)</li>`).join("") +
+      receives.map(m => `<li>Could take <b>${num(m.patients)}</b> patients from ${esc(niceName(m.from_hospital))} (${(+m.km).toFixed(0)} km)</li>`).join("") +
+      `</ul>`;
+  }
+
+  const searchUrl = "https://www.google.com/search?q=" + encodeURIComponent(nice + " contact appointments");
+  const mapsUrl = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(d.lat + "," + d.lon);
+
+  document.getElementById("dBody").innerHTML = `
+    <p class="explain">${esc(RISK_TEXT[d.alert] || "")}</p>
+    <div class="kpis">
+      <div class="kpi" style="grid-column:1 / -1">
+        <span>Patients treated within 18 weeks</span>
+        <b>${pct(d.pct_within_18)}</b>
+        <div class="bar"><i style="width:${p == null ? 0 : Math.min(p, 100)}%;background:${colour}"></i><div class="target" title="92% NHS standard"></div></div>
+        <span>NHS standard is 92% (black line)</span>
+      </div>
+      <div class="kpi"><b>${num(d.at_risk)}</b><span>patients at 12–18 weeks (at risk)</span></div>
+      <div class="kpi"><b>${dist == null ? "–" : dist.toFixed(1) + " mi"}</b><span>${dist == null ? "search a postcode to see distance" : "from " + esc(userLoc.label)}</span></div>
+      ${waiting != null ? `<div class="kpi"><b>${num(waiting)}</b><span>patients waiting in total</span></div>` : ""}
+      ${region ? `<div class="kpi"><b style="font-size:17px">${esc(region)}</b><span>NHS region</span></div>` : ""}
+    </div>
+    ${movesHtml}
+    <h3>Contact and booking</h3>
+    <div class="contact-row"><span>Email</span><span class="na">Not available in this prototype</span></div>
+    <div class="contact-row"><span>Phone</span><span class="na">Not available in this prototype</span></div>
+    <div class="contact-row"><span>Online booking</span><span class="na">Planned future work</span></div>
+    ${postcode ? `<div class="contact-row"><span>Postcode</span><span>${esc(postcode)}</span></div>` : ""}
+    <div class="btn-row">
+      <a class="btn btn-primary" href="${searchUrl}" target="_blank" rel="noopener">Find official contact details</a>
+      <a class="btn btn-secondary" href="${mapsUrl}" target="_blank" rel="noopener">Directions</a>
+    </div>
+    <div class="note"><b>How to be treated here:</b> in England you can usually choose which hospital you are referred to. Ask your GP to refer you to this hospital, or check your referral in the NHS App. Direct booking and verified contact details are planned as future work.</div>
+  `;
+  drawer.classList.add("open"); overlay.classList.add("open"); drawer.setAttribute("aria-hidden", "false");
+  document.getElementById("dClose").focus();
+}
 </script>
 </body>
 </html>
