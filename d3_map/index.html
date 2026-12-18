@@ -147,6 +147,20 @@
   .dev-links a { text-decoration: none; font-weight: 600; }
   .dev-links a:hover { text-decoration: underline; }
   .dev-links span { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--blue-light); font-size: 12px; margin-right: 4px; }
+  .demo-tag { display: inline-block; background: #ffb81c; color: #3d2a00; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 4px; letter-spacing: .5px; margin-left: 6px; }
+  .book { margin-top: 16px; background: var(--bg); border-radius: 10px; padding: 16px; border: 2px dashed #ffb81c; }
+  .book.done { border-style: solid; border-color: var(--green); background: #eef8f1; }
+  .book-head { display: flex; justify-content: space-between; align-items: center; font-size: 16px; }
+  .book-warn { font-size: 13px; color: #6b5200; background: #fff9e5; padding: 8px 10px; border-radius: 6px; margin: 10px 0; }
+  .book label { display: block; font-size: 14px; font-weight: 600; margin-top: 10px; }
+  .book input:not([type=checkbox]), .book select, .book textarea { display: block; width: 100%; margin-top: 4px; font-size: 15px; padding: 9px 10px; border: 2px solid var(--muted); border-radius: 6px; font-family: inherit; background: var(--white); }
+  .book input:focus, .book select:focus, .book textarea:focus { outline: 3px solid #ffeb3b; border-color: var(--text); }
+  .book label.check { font-weight: 400; display: flex; gap: 8px; align-items: flex-start; }
+  .book label.check input { margin-top: 4px; }
+  .err { color: var(--red); font-size: 13px; min-height: 0; margin-top: 3px; }
+  .next { padding-left: 20px; margin: 0 0 8px; font-size: 14px; }
+  .next li { margin-bottom: 4px; }
+  @media print { body * { visibility: hidden; } #bookDone, #bookDone * { visibility: visible; } #bookDone { position: absolute; left: 0; top: 0; width: 100%; } #bookDone .btn-row { display: none; } }
   footer { background: #1d2b36; color: #cfd8dc; padding: 28px 0; font-size: 14px; }
   footer a { color: #ffffff; }
   footer p { margin: 4px 0; }
@@ -285,7 +299,7 @@
           <li>Data: NHS England Referral to Treatment (RTT) statistics, April 2023 – March 2026.</li>
           <li>Postcode lookup: postcodes.io.</li>
           <li>Distances are straight-line, not travel time.</li>
-          <li>Direct contact details and online booking are planned as future work.</li>
+          <li>Verified hospital contact details and live online booking are planned as future work. The booking form on this site is a demonstration only.</li>
         </ul>
       </div>
     </div>
@@ -600,16 +614,89 @@ function openDetails(d) {
     <h3>Contact and booking</h3>
     <div class="contact-row"><span>Email</span><span class="na">Not available in this prototype</span></div>
     <div class="contact-row"><span>Phone</span><span class="na">Not available in this prototype</span></div>
-    <div class="contact-row"><span>Online booking</span><span class="na">Planned future work</span></div>
+    <div class="contact-row"><span>Online booking</span><span><span class="demo-tag">DEMO</span> available below</span></div>
     ${postcode ? `<div class="contact-row"><span>Postcode</span><span>${esc(postcode)}</span></div>` : ""}
     <div class="btn-row">
-      <a class="btn btn-primary" href="${searchUrl}" target="_blank" rel="noopener">Find official contact details</a>
+      <button class="btn btn-primary" id="bookOpen">Request an appointment</button>
+      <a class="btn btn-secondary" href="${searchUrl}" target="_blank" rel="noopener">Find official contact details</a>
       <a class="btn btn-secondary" href="${mapsUrl}" target="_blank" rel="noopener">Directions</a>
     </div>
-    <div class="note"><b>How to be treated here:</b> in England you can usually choose which hospital you are referred to. Ask your GP to refer you to this hospital, or check your referral in the NHS App. Direct booking and verified contact details are planned as future work.</div>
+    <div id="bookArea"></div>
+    <div class="note"><b>How to be treated here:</b> in England you can usually choose which hospital you are referred to. Ask your GP to refer you to this hospital, or check your referral in the NHS App.</div>
   `;
+  document.getElementById("bookOpen").onclick = () => showBookingForm(d);
   drawer.classList.add("open"); overlay.classList.add("open"); drawer.setAttribute("aria-hidden", "false");
   document.getElementById("dClose").focus();
+}
+// ---------- demo booking ----------
+const SPECIALTIES = ["General Surgery", "Trauma and Orthopaedics", "Ophthalmology (eyes)", "Ear, Nose and Throat (ENT)",
+  "Gynaecology", "Cardiology (heart)", "Dermatology (skin)", "Urology", "Gastroenterology", "Other"];
+const demoBookings = [];
+function showBookingForm(d) {
+  const area = document.getElementById("bookArea");
+  const today = new Date(); today.setDate(today.getDate() + 1);
+  const minDate = today.toISOString().slice(0, 10);
+  area.innerHTML = `
+    <form class="book" id="bookForm" novalidate>
+      <div class="book-head"><b>Appointment request</b><span class="demo-tag">DEMO</span></div>
+      <p class="book-warn">This is a demonstration of a future feature. Nothing is sent to the hospital and nothing you type is stored.</p>
+      <label>Full name<input id="bName" autocomplete="name"></label>
+      <div class="err" id="eName"></div>
+      <label>Email address<input id="bEmail" type="email" autocomplete="email" placeholder="name@example.com"></label>
+      <div class="err" id="eEmail"></div>
+      <label>Phone number (optional)<input id="bPhone" type="tel" autocomplete="tel"></label>
+      <label>Treatment area<select id="bSpec"><option value="">Choose…</option>${SPECIALTIES.map(x => `<option>${x}</option>`).join("")}</select></label>
+      <div class="err" id="eSpec"></div>
+      <label>Preferred date<input id="bDate" type="date" min="${minDate}"></label>
+      <div class="err" id="eDate"></div>
+      <label>Notes for the hospital (optional)<textarea id="bNotes" rows="3" placeholder="For example: I prefer morning appointments"></textarea></label>
+      <label class="check"><input type="checkbox" id="bGp"> I have been referred by my GP, or I will ask my GP to refer me</label>
+      <div class="err" id="eGp"></div>
+      <div class="btn-row"><button class="btn btn-primary" type="submit">Send request (demo)</button><button class="btn btn-secondary" type="button" id="bCancel">Cancel</button></div>
+    </form>`;
+  const f = document.getElementById("bookForm");
+  f.querySelectorAll("input,select,textarea").forEach(el => el.addEventListener("input", () => {
+    const e = document.getElementById("e" + el.id.slice(1)); if (e) e.textContent = "";
+  }));
+  document.getElementById("bCancel").onclick = () => { area.innerHTML = ""; };
+  f.onsubmit = ev => {
+    ev.preventDefault();
+    const v = id => document.getElementById(id).value.trim();
+    let ok = true;
+    const fail = (id, text) => { document.getElementById(id).textContent = text; ok = false; };
+    if (v("bName").length < 2) fail("eName", "Enter your full name.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v("bEmail"))) fail("eEmail", "Enter a valid email address.");
+    if (!v("bSpec")) fail("eSpec", "Choose a treatment area.");
+    if (!v("bDate")) fail("eDate", "Choose a preferred date.");
+    else if (v("bDate") < minDate) fail("eDate", "Choose a date from tomorrow onwards.");
+    if (!document.getElementById("bGp").checked) fail("eGp", "A GP referral is needed for hospital treatment.");
+    if (!ok) return;
+    const ref = "DEMO-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+    const when = new Date(v("bDate") + "T00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    demoBookings.push({ ref, hospital: niceName(nameOf(d)) });
+    area.innerHTML = `
+      <div class="book done" id="bookDone">
+        <div class="book-head"><b>✓ Request created</b><span class="demo-tag">DEMO</span></div>
+        <p style="margin:6px 0 12px">Reference: <b>${ref}</b></p>
+        <div class="contact-row"><span>Patient</span><span>${esc(v("bName"))}</span></div>
+        <div class="contact-row"><span>Hospital</span><span style="text-align:right">${esc(niceName(nameOf(d)))}</span></div>
+        <div class="contact-row"><span>Treatment area</span><span>${esc(v("bSpec"))}</span></div>
+        <div class="contact-row"><span>Preferred date</span><span>${esc(when)}</span></div>
+        <div class="contact-row"><span>Confirmation to</span><span>${esc(v("bEmail"))}</span></div>
+        <h4 style="margin:14px 0 6px">In the full system, what happens next</h4>
+        <ol class="next">
+          <li>Your request is sent securely to the hospital's booking team.</li>
+          <li>The hospital checks your GP referral and clinical priority.</li>
+          <li>You receive an email with a confirmed date and time.</li>
+        </ol>
+        <p class="book-warn">Demo only: no request has been sent and no email will arrive. To be treated at this hospital, speak to your GP.</p>
+        <div class="btn-row"><button class="btn btn-secondary" type="button" onclick="window.print()">Print summary</button><button class="btn btn-secondary" type="button" id="bAgain">New request</button></div>
+      </div>`;
+    document.getElementById("bAgain").onclick = () => showBookingForm(d);
+    document.getElementById("bookDone").scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  f.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("bName").focus({ preventScroll: true });
 }
 </script>
 </body>
